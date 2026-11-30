@@ -26,6 +26,11 @@ type session struct {
 	// sealOnly is the header field a message must have to be sealed; empty
 	// seals every message.
 	sealOnly string
+	// sealLogins are SEAL_FOR_LOGINS: a message from one of these SASL logins
+	// is sealed without the header too, when this ADMD's MX checked it.
+	sealLogins map[string]bool
+	// login is the client's SASL login ({auth_authen}), empty without one.
+	login string
 	// dnsTimeout is one deadline for every key lookup of a message.
 	dnsTimeout time.Duration
 	now        func() time.Time
@@ -42,7 +47,7 @@ type session struct {
 }
 
 func (s *session) reset() {
-	s.fields, s.queueID = nil, ""
+	s.fields, s.queueID, s.login = nil, "", ""
 	s.chain, s.key = chain{}, key{}
 	s.ours, s.theirs, s.sealing = nil, nil, false
 }
@@ -55,8 +60,10 @@ func (s *session) Helo(string, *milter.Modifier) (milter.Response, error) {
 	return milter.RespContinue, nil
 }
 
-func (s *session) MailFrom(string, *milter.Modifier) (milter.Response, error) {
+// MailFrom keeps the SASL login, which Postfix sends with MAIL FROM.
+func (s *session) MailFrom(_ string, m *milter.Modifier) (milter.Response, error) {
 	s.reset()
+	s.login = strings.ToLower(strings.TrimSpace(m.Macros["{auth_authen}"]))
 	return milter.RespContinue, nil
 }
 
@@ -82,7 +89,7 @@ func (s *session) Header(name, value string, _ *milter.Modifier) (milter.Respons
 func (s *session) Headers(_ textproto.MIMEHeader, m *milter.Modifier) (milter.Response, error) {
 	s.queueID = m.Macros["i"]
 	log := slog.With("queue_id", s.queueID)
-	if s.sealOnly != "" && !s.has(s.sealOnly) {
+	if s.sealOnly != "" && !s.has(s.sealOnly) && !s.forwardedByLogin() {
 		// Not passed on: a message this side wrote itself has nothing for
 		// ARC to vouch for.
 		sealResults.WithLabelValues("not_forwarded").Inc()
@@ -140,6 +147,15 @@ func (s *session) BodyChunk(chunk []byte, _ *milter.Modifier) (milter.Response, 
 		_, _ = s.theirs.Write(chunk)
 	}
 	return milter.RespContinue, nil
+}
+
+// forwardedByLogin says whether a relay of ours passed the message on under a
+// login of SEAL_FOR_LOGINS, as relay-mx does an alias to an outside address.
+// It needs this ADMD's Authentication-Results: mail that came in through the
+// MX has it, a bounce the relay wrote itself does not, and that is not
+// forwarded mail.
+func (s *session) forwardedByLogin() bool {
+	return s.login != "" && s.sealLogins[s.login] && s.authResults() != ""
 }
 
 // has says whether the message came with the header field, without case.

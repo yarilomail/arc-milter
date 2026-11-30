@@ -77,6 +77,9 @@ type config struct {
 	// sealOnly is SEAL_ONLY_WITH_HEADER: only a message that has this
 	// header field is sealed; empty seals every message.
 	sealOnly   string
+	// sealLogins is SEAL_FOR_LOGINS: comma-separated SASL logins, as the
+	// milter sees them, whose mail is sealed without sealOnly's field.
+	sealLogins map[string]bool
 	dnsTimeout time.Duration
 	// dnsGrace is DNS_TEMPFAIL_GRACE_SECONDS: past it a name that keeps
 	// failing is a failed signature, not one more retry.
@@ -195,6 +198,17 @@ func loadConfig() (config, error) {
 	}
 	if !validSelector.MatchString(c.selector) {
 		return c, fmt.Errorf("config: ARC_SELECTOR %q: arc or arc-<label>, the selectors dkim-milter leaves out", c.selector)
+	}
+	c.sealLogins = map[string]bool{}
+	for _, l := range strings.Split(os.Getenv("SEAL_FOR_LOGINS"), ",") {
+		l = strings.ToLower(strings.TrimSpace(l))
+		if l == "" {
+			continue
+		}
+		if strings.ContainsAny(l, " \t;") {
+			return c, fmt.Errorf("config: SEAL_FOR_LOGINS %q: a login has no spaces", l)
+		}
+		c.sealLogins[l] = true
 	}
 	if c.sealOnly != "" && !headerName.MatchString(c.sealOnly) {
 		return c, fmt.Errorf("config: SEAL_ONLY_WITH_HEADER %q: a header field name, or empty to seal every message", c.sealOnly)

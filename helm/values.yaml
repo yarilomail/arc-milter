@@ -57,6 +57,14 @@ authservId: ""
 # every message is sealed.
 sealOnlyWithHeader: "X-Sieve-Redirected-From"
 
+# SASL logins, written as the milter sees them (with their domain), under
+# which a relay of ours passes mail on: relay-mx expanding an alias to an
+# outside address logs in to relay-fwd-out with its own. Mail from these is
+# sealed without the header too, when this ADMD's MX added its
+# Authentication-Results; a bounce the relay wrote itself has none and is not
+# sealed. Empty: the header alone decides.
+sealForLogins: []
+
 # One deadline for all the key lookups of one message while the chain it
 # came with is checked. A lookup that fails for any reason but a missing
 # name tempfails the message: a cv=fail seal would spoil the chain for good.

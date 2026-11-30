@@ -84,6 +84,9 @@ func TestChartDefaultsMatchTheCode(t *testing.T) {
 	if !regexp.MustCompile(`- name: SEAL_ONLY_WITH_HEADER\n\s+value: \{\{ \.Values\.sealOnlyWithHeader \| quote \}\}`).Match(tmpl) {
 		t.Error("deployment.yaml does not pass sealOnlyWithHeader as SEAL_ONLY_WITH_HEADER")
 	}
+	if !regexp.MustCompile(`- name: SEAL_FOR_LOGINS\n\s+value: \{\{ join "," \.Values\.sealForLogins \| quote \}\}`).Match(tmpl) {
+		t.Error("deployment.yaml does not pass sealForLogins as SEAL_FOR_LOGINS")
+	}
 	if values["selector"] != defaultSelector {
 		t.Errorf("selector = %q in values.yaml, %q in the code", values["selector"], defaultSelector)
 	}
