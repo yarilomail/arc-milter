@@ -10,7 +10,7 @@ import (
 
 var (
 	sealResults = promauto.NewCounterVec(prometheus.CounterOpts{
-		Name: "arc_messages_total", Help: "Messages seen, by result: sealed, chain_failed (an earlier seal says cv=fail), instance_limit, simple_unverifiable (a simple-canonicalized AMS that does not check here), no_key, tempfail_key, tempfail_dns, error.",
+		Name: "arc_messages_total", Help: "Messages seen, by result: sealed, not_forwarded (no SEAL_ONLY_WITH_HEADER field), chain_failed (an earlier seal says cv=fail), instance_limit, simple_unverifiable (a simple-canonicalized AMS that does not check here), no_key, tempfail_key, tempfail_dns, error.",
 	}, []string{"result"})
 	chainResults = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "arc_chain_total", Help: "Sealed messages, by the cv= this hop found: none, pass, fail.",
