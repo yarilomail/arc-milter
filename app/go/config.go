@@ -10,17 +10,20 @@ import (
 )
 
 const (
-	defaultListenAddr   = "0.0.0.0:8893"
-	defaultMetricsAddr  = "0.0.0.0:8081"
-	defaultSelector     = "arc"
+	defaultListenAddr  = "0.0.0.0:8893"
+	defaultMetricsAddr = "0.0.0.0:8081"
+	defaultSelector    = "arc"
 	// defaultTransitKey is arc-milter's own Transit key: dkim-milter's dkim
 	// decrypts every client domain's DKIM key, which this milter must not reach.
-	defaultTransitKey = "arc"
+	defaultTransitKey   = "arc"
 	defaultCacheSize    = 100
 	defaultCacheTTL     = 600
 	defaultCacheMissTTL = 60
 	defaultDBMaxOpen    = 4
 	defaultDNSTimeout   = 10
+	// defaultLookupTimeout bounds one key lookup: a database query and a
+	// Vault decrypt.
+	defaultLookupTimeout = 10
 	// defaultDNSGrace is how long a key name may keep failing temporarily
 	// before it counts as failed: 4 hours, well inside Postfix's 5-day queue.
 	defaultDNSGrace = 14400
@@ -76,8 +79,11 @@ type config struct {
 	authservID string
 	// sealOnly is SEAL_ONLY_WITH_HEADER: only a message that has this
 	// header field is sealed; empty seals every message.
-	sealOnly   string
-	dnsTimeout time.Duration
+	sealOnly string
+	// ams is AMS_HEADERS and AMS_CANONICALIZATION.
+	ams           amsPolicy
+	lookupTimeout time.Duration
+	dnsTimeout    time.Duration
 	// dnsGrace is DNS_TEMPFAIL_GRACE_SECONDS: past it a name that keeps
 	// failing is a failed signature, not one more retry.
 	dnsGrace time.Duration
@@ -185,6 +191,12 @@ func loadConfig() (config, error) {
 		return c, err
 	}
 	if c.dnsTimeout, err = seconds("DNS_TIMEOUT_SECONDS", defaultDNSTimeout); err != nil {
+		return c, err
+	}
+	if c.lookupTimeout, err = seconds("LOOKUP_TIMEOUT_SECONDS", defaultLookupTimeout); err != nil {
+		return c, err
+	}
+	if c.ams, err = newAMSPolicy(env("AMS_HEADERS", defaultAMSHeaders), env("AMS_CANONICALIZATION", defaultAMSCanon)); err != nil {
 		return c, err
 	}
 	if c.dnsGrace, err = seconds("DNS_TEMPFAIL_GRACE_SECONDS", defaultDNSGrace); err != nil {

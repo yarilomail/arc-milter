@@ -332,25 +332,17 @@ type sealKey struct {
 	signer           *rsa.PrivateKey
 }
 
-// amsHeaders are the fields the AMS signs when present, once per field;
-// From once more, so a From added later breaks it.
-var amsHeaders = []string{
-	"From", "Reply-To", "Subject", "Date", "To", "Cc",
-	"Message-ID", "In-Reply-To", "References", "MIME-Version",
-	"Content-Type", "Content-Transfer-Encoding",
-	"List-Id", "List-Unsubscribe", "List-Unsubscribe-Post", "DKIM-Signature",
-}
-
-// signedNames lists each AMS field as many times as the message has it.
-func signedNames(fields []field) []string {
+// signedNames lists each of the policy's fields as many times as the
+// message has it; From once more, so a From added later breaks the AMS.
+func signedNames(fields []field, headers []string) []string {
 	var names []string
-	for _, n := range amsHeaders {
+	for _, n := range headers {
 		for _, f := range fields {
 			if strings.EqualFold(f.name, n) {
 				names = append(names, n)
 			}
 		}
-		if n == "From" {
+		if strings.EqualFold(n, "From") {
 			names = append(names, n)
 		}
 	}
@@ -367,24 +359,24 @@ func signRSA(k sealKey, data string) (string, error) {
 }
 
 // seal is the new set for instance n: the AAR from results, the AMS over
-// fields and the relaxed body hash, and the AS with cv. A cv=fail seal
+// fields and the body hash as p says, and the AS with cv. A cv=fail seal
 // covers only its own set (RFC 8617 5.1.2).
-func seal(k sealKey, c chain, fields []field, bodyHash []byte, n int, cv, authservID, results string, now time.Time) (aar, ams, as string, err error) {
+func seal(k sealKey, p amsPolicy, c chain, fields []field, bodyHash []byte, n int, cv, authservID, results string, now time.Time) (aar, ams, as string, err error) {
 	ts := strconv.FormatInt(now.Unix(), 10)
 	if results == "" {
 		results = authservID + "; none"
 	}
 	aar = " i=" + strconv.Itoa(n) + "; " + results
 
-	names := signedNames(fields)
+	names := signedNames(fields, p.headers)
 	amsPairs := [][2]string{
-		{"i", strconv.Itoa(n)}, {"a", "rsa-sha256"}, {"c", "relaxed/relaxed"},
+		{"i", strconv.Itoa(n)}, {"a", "rsa-sha256"}, {"c", p.c()},
 		{"d", k.domain}, {"s", k.selector}, {"t", ts},
 		{"h", strings.Join(names, ":")}, {"bh", base64.StdEncoding.EncodeToString(bodyHash)}, {"b", ""},
 	}
 	amsUnsigned := foldTags(len(hdrAMS), amsPairs)
-	b, err := signRSA(k, selectHeaders(fields, names, true)+
-		strings.TrimSuffix(relaxedHeader(field{hdrAMS, amsUnsigned}), "\r\n"))
+	b, err := signRSA(k, selectHeaders(fields, names, p.hRelaxed)+
+		strings.TrimSuffix(canonHeader(field{hdrAMS, amsUnsigned}, p.hRelaxed), "\r\n"))
 	if err != nil {
 		return "", "", "", err
 	}

@@ -19,7 +19,7 @@ func TestOnlyAForwardedMessageIsSealed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := config{sealDomain: "fwd.example", authservID: authserv, sealOnly: defaultSealOnly,
+	cfg := config{sealDomain: "fwd.example", authservID: authserv, sealOnly: defaultSealOnly, ams: defaultPolicy(t),
 		dnsTimeout: 5 * time.Second, milterRead: 5 * time.Second, milterWrite: 5 * time.Second}
 	srv := newMilterServer(cfg, c, keys)
 	go func() { _ = srv.Serve(ln) }()

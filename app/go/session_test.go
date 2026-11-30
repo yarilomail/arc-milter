@@ -22,11 +22,16 @@ type milterRun struct {
 
 func startMilter(t *testing.T, keys *keyCache, dns keyResolver, dnsTimeout time.Duration) string {
 	t.Helper()
+	return startMilterWith(t, keys, dns, config{sealDomain: "fwd.example", authservID: authserv, ams: defaultPolicy(t), dnsTimeout: dnsTimeout,
+		milterRead: 5 * time.Second, milterWrite: 5 * time.Second})
+}
+
+func startMilterWith(t *testing.T, keys *keyCache, dns keyResolver, cfg config) string {
+	t.Helper()
 	ln, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := config{sealDomain: "fwd.example", authservID: authserv, dnsTimeout: dnsTimeout, milterRead: 5 * time.Second, milterWrite: 5 * time.Second}
 	srv := newMilterServer(cfg, keys, dns)
 	go func() { _ = srv.Serve(ln) }()
 	t.Cleanup(func() { _ = srv.Close() })
