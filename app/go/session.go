@@ -13,9 +13,6 @@ import (
 	"github.com/0kaba0hub/go-milter"
 )
 
-// lookupTimeout bounds one key lookup: a database query and a Vault decrypt.
-const lookupTimeout = 10 * time.Second
-
 // session seals one message as it streams: the headers are kept, the body
 // only goes through the hashers.
 type session struct {
@@ -26,6 +23,8 @@ type session struct {
 	// sealOnly is the header field a message must have to be sealed; empty
 	// seals every message.
 	sealOnly string
+	// ams is how the new AMS signs.
+	ams amsPolicy
 	// dnsTimeout is one deadline for every key lookup of a message.
 	dnsTimeout time.Duration
 	now        func() time.Time
@@ -35,7 +34,7 @@ type session struct {
 
 	chain chain
 	key   key
-	// ours hashes the body for the new AMS, relaxed; theirs for the newest
+	// ours hashes the body for the new AMS, as ams says; theirs for the newest
 	// AMS the message came with, in that one's canonicalization.
 	ours, theirs *bodyHasher
 	sealing      bool
@@ -101,7 +100,7 @@ func (s *session) Headers(_ textproto.MIMEHeader, m *milter.Modifier) (milter.Re
 		log.Warn("arc: not sealed, the chain is at its last instance", "instance", max(s.chain.n, s.chain.highest))
 		return milter.RespAccept, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), s.keys.timeout)
 	k, ok, err := s.keys.lookup(ctx, s.sealDomain)
 	cancel()
 	if err != nil {
@@ -117,7 +116,7 @@ func (s *session) Headers(_ textproto.MIMEHeader, m *milter.Modifier) (milter.Re
 		return milter.RespAccept, nil
 	}
 	s.key, s.sealing = k, true
-	s.ours = newBodyHasher(true, -1)
+	s.ours = newBodyHasher(s.ams.bRelaxed, -1)
 	if s.chain.n > 0 && s.chain.broken == "" {
 		t := s.chain.sets[s.chain.n].amsTags
 		_, relaxed, cerr := parseCanon(t["c"])
@@ -206,7 +205,7 @@ func (s *session) Body(m *milter.Modifier) (milter.Response, error) {
 	if results == "" {
 		log.Info("arc: no Authentication-Results from this ADMD, the AAR says none", "authserv_id", s.authservID)
 	}
-	aar, ams, as, err := seal(s.key, s.chain, s.fields, s.ours.Sum(), n, cv, s.authservID, results, s.now())
+	aar, ams, as, err := seal(s.key, s.ams, s.chain, s.fields, s.ours.Sum(), n, cv, s.authservID, results, s.now())
 	if err != nil {
 		sealResults.WithLabelValues("error").Inc()
 		log.Error("arc: not sealed", "err", err)

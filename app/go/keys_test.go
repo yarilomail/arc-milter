@@ -100,7 +100,7 @@ func (c *clock) now() time.Time { return c.t }
 func (c *clock) add(d time.Duration) { c.t = c.t.Add(d) }
 
 func newTestCache(tb *table, dec decryptor, size int) (*keyCache, *clock) {
-	c := newKeyCache(tb.fetch, dec, size, 10*time.Minute, time.Minute)
+	c := newKeyCache(tb.fetch, dec, size, 10*time.Minute, time.Minute, 10*time.Second)
 	ck := &clock{t: time.Unix(1_800_000_000, 0)}
 	c.now = ck.now
 	return c, ck
