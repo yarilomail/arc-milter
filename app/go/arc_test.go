@@ -278,6 +278,12 @@ func TestBrokenStructureFails(t *testing.T) {
 // set on top.
 func sealOn(t *testing.T, msg []byte, k sealKey, keys keyResolver, authserv string) ([]byte, string) {
 	t.Helper()
+	return sealOnWith(t, msg, k, keys, authserv, defaultPolicy(t))
+}
+
+// sealOnWith is sealOn with the AMS signed as p says.
+func sealOnWith(t *testing.T, msg []byte, k sealKey, keys keyResolver, authserv string, p amsPolicy) ([]byte, string) {
+	t.Helper()
 	fields, body := parseMessage(t, msg)
 	c := collect(fields)
 	cv, _, err := c.validate(t.Context(), fields, bodyHashes(body), keys)
@@ -285,7 +291,7 @@ func sealOn(t *testing.T, msg []byte, k sealKey, keys keyResolver, authserv stri
 		t.Fatal(err)
 	}
 	s := &session{fields: fields, authservID: authserv}
-	aar, ams, as, err := seal(k, c, fields, bodyHashes(body)(true, -1), c.n+1, cv, authserv, s.authResults(), time.Unix(1794787300, 0))
+	aar, ams, as, err := seal(k, p, c, fields, bodyHashes(body)(p.bRelaxed, -1), c.n+1, cv, authserv, s.authResults(), time.Unix(1794787300, 0))
 	if err != nil {
 		t.Fatal(err)
 	}

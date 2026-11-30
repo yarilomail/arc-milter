@@ -51,6 +51,41 @@ selector: arc
 # the ARC-Authentication-Results; without one the AAR says "none". Required.
 authservId: ""
 
+# Only a message with this header field is sealed: X-Sieve-Redirected-From,
+# which yarilo adds to a Sieve redirect. ARC vouches for mail passed on; a
+# vacation reply or a notification the stand wrote itself gets no seal. Empty:
+# every message is sealed.
+sealOnlyWithHeader: "X-Sieve-Redirected-From"
+
+# The header fields the new ARC-Message-Signature signs when the message has
+# them, each as many times as it occurs; From once more, so a From added
+# later breaks it. From is required and no ARC- field may be listed; a bad
+# list stops the start.
+amsHeaders:
+  - From
+  - Reply-To
+  - Subject
+  - Date
+  - To
+  - Cc
+  - Message-ID
+  - In-Reply-To
+  - References
+  - MIME-Version
+  - Content-Type
+  - Content-Transfer-Encoding
+  - List-Id
+  - List-Unsubscribe
+  - List-Unsubscribe-Post
+  - DKIM-Signature
+
+# The new AMS's c=, header/body, each simple or relaxed. The ARC-Seal is
+# always relaxed (RFC 8617 5.1.1).
+amsCanonicalization: relaxed/relaxed
+
+# One deadline for a key lookup: the database query and the Vault decrypt.
+lookupTimeoutSeconds: 10
+
 # One deadline for all the key lookups of one message while the chain it
 # came with is checked. A lookup that fails for any reason but a missing
 # name tempfails the message: a cv=fail seal would spoil the chain for good.
@@ -140,6 +175,18 @@ vault:
 
 # debug: debug lines too; empty: info
 logLevel: ""
+
+# The user and group the container runs as; never root.
+runAsUser: 65534
+runAsGroup: 65534
+
+# Timing of the /healthz and /readyz probes; the path and port are fixed.
+livenessProbe:
+  initialDelaySeconds: 5
+  periodSeconds: 15
+readinessProbe:
+  initialDelaySeconds: 3
+  periodSeconds: 10
 
 resources:
   requests:

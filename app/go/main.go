@@ -96,7 +96,7 @@ func newMilterServer(cfg config, cache *keyCache, dns keyResolver) *milter.Serve
 	return &milter.Server{
 		NewMilter: func() milter.Milter {
 			return &session{keys: cache, dns: dns, sealDomain: cfg.sealDomain, authservID: cfg.authservID,
-				dnsTimeout: cfg.dnsTimeout, now: time.Now}
+				sealOnly: cfg.sealOnly, ams: cfg.ams, dnsTimeout: cfg.dnsTimeout, now: time.Now}
 		},
 		Actions:  milter.OptAddHeader,
 		Protocol: milter.OptNoConnect | milter.OptNoHelo | milter.OptNoRcptTo,
@@ -122,7 +122,7 @@ func run() error {
 		return err
 	}
 	fetch := sqlRow(db, cfg.query, cfg.selector)
-	cache := newKeyCache(fetch, dec, cfg.cacheSize, cfg.cacheTTL, cfg.cacheMissTTL)
+	cache := newKeyCache(fetch, dec, cfg.cacheSize, cfg.cacheTTL, cfg.cacheMissTTL, cfg.lookupTimeout)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -149,7 +149,8 @@ func run() error {
 	}
 	srv := newMilterServer(cfg, cache, newDNSKeys(net.DefaultResolver, cfg.dnsGrace, fails))
 	slog.Info("arc-milter: listening", "addr", cfg.listenAddr, "db", cfg.dbDriver, "decrypt", cfg.decrypt,
-		"seal_domain", cfg.sealDomain, "selector", cfg.selector, "authserv_id", cfg.authservID,
+		"seal_domain", cfg.sealDomain, "seal_only_with_header", cfg.sealOnly, "selector", cfg.selector, "authserv_id", cfg.authservID,
+		"ams_headers", strings.Join(cfg.ams.headers, ","), "ams_c", cfg.ams.c(), "lookup_timeout", cfg.lookupTimeout.String(),
 		"dns_timeout", cfg.dnsTimeout.String(), "dns_grace", cfg.dnsGrace.String(), "dns_failure_store", cfg.failStore, "db_max_open", cfg.dbMaxOpen, "read_timeout", cfg.milterRead.String(),
 		"cache_size", cfg.cacheSize, "cache_ttl", cfg.cacheTTL.String(), "miss_ttl", cfg.cacheMissTTL.String())
 	errc := make(chan error, 1)

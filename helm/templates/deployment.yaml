@@ -22,8 +22,8 @@ spec:
       {{- end }}
       securityContext:
         runAsNonRoot: true
-        runAsUser: 65534
-        runAsGroup: 65534
+        runAsUser: {{ .Values.runAsUser }}
+        runAsGroup: {{ .Values.runAsGroup }}
       containers:
         - name: arc-milter
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
@@ -68,6 +68,14 @@ spec:
               value: {{ .Values.selector | quote }}
             - name: AUTHSERV_ID
               value: {{ required "authservId is required" .Values.authservId | quote }}
+            - name: SEAL_ONLY_WITH_HEADER
+              value: {{ .Values.sealOnlyWithHeader | quote }}
+            - name: AMS_HEADERS
+              value: {{ join "," .Values.amsHeaders | quote }}
+            - name: AMS_CANONICALIZATION
+              value: {{ .Values.amsCanonicalization | quote }}
+            - name: LOOKUP_TIMEOUT_SECONDS
+              value: {{ .Values.lookupTimeoutSeconds | quote }}
             - name: DNS_TIMEOUT_SECONDS
               value: {{ .Values.dnsTimeoutSeconds | quote }}
             - name: DNS_TEMPFAIL_GRACE_SECONDS
@@ -145,14 +153,12 @@ spec:
             httpGet:
               path: /healthz
               port: metrics
-            initialDelaySeconds: 5
-            periodSeconds: 15
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
           readinessProbe:
             httpGet:
               path: /readyz
               port: metrics
-            initialDelaySeconds: 3
-            periodSeconds: 10
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
       {{- if and (eq .Values.keyDecrypt "vault") .Values.vault.caCertSecret }}

@@ -78,6 +78,12 @@ func TestChartDefaultsMatchTheCode(t *testing.T) {
 	if values["vault.transitKey"] != defaultTransitKey || defaultTransitKey == "dkim" {
 		t.Errorf("vault.transitKey = %q in values.yaml, %q in the code; want arc-milter's own key", values["vault.transitKey"], defaultTransitKey)
 	}
+	if values["sealOnlyWithHeader"] != `"`+defaultSealOnly+`"` {
+		t.Errorf("sealOnlyWithHeader = %s in values.yaml, %q in the code", values["sealOnlyWithHeader"], defaultSealOnly)
+	}
+	if !regexp.MustCompile(`- name: SEAL_ONLY_WITH_HEADER\n\s+value: \{\{ \.Values\.sealOnlyWithHeader \| quote \}\}`).Match(tmpl) {
+		t.Error("deployment.yaml does not pass sealOnlyWithHeader as SEAL_ONLY_WITH_HEADER")
+	}
 	if values["selector"] != defaultSelector {
 		t.Errorf("selector = %q in values.yaml, %q in the code", values["selector"], defaultSelector)
 	}

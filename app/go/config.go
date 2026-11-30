@@ -10,17 +10,20 @@ import (
 )
 
 const (
-	defaultListenAddr   = "0.0.0.0:8893"
-	defaultMetricsAddr  = "0.0.0.0:8081"
-	defaultSelector     = "arc"
+	defaultListenAddr  = "0.0.0.0:8893"
+	defaultMetricsAddr = "0.0.0.0:8081"
+	defaultSelector    = "arc"
 	// defaultTransitKey is arc-milter's own Transit key: dkim-milter's dkim
 	// decrypts every client domain's DKIM key, which this milter must not reach.
-	defaultTransitKey = "arc"
+	defaultTransitKey   = "arc"
 	defaultCacheSize    = 100
 	defaultCacheTTL     = 600
 	defaultCacheMissTTL = 60
 	defaultDBMaxOpen    = 4
 	defaultDNSTimeout   = 10
+	// defaultLookupTimeout bounds one key lookup: a database query and a
+	// Vault decrypt.
+	defaultLookupTimeout = 10
 	// defaultDNSGrace is how long a key name may keep failing temporarily
 	// before it counts as failed: 4 hours, well inside Postfix's 5-day queue.
 	defaultDNSGrace = 14400
@@ -30,7 +33,15 @@ const (
 	defaultMilterRead  = 3600
 	defaultMilterWrite = 60
 	defaultSATokenFile = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+	// defaultSealOnly is the field a Sieve redirect adds: ARC is for mail
+	// passed on, and a message the stand wrote itself has nothing to vouch
+	// for (reviewer, 2026-11-30).
+	defaultSealOnly = "X-Sieve-Redirected-From"
 )
+
+// headerName is a header field name, RFC 5322 3.6.8: printable ASCII but
+// the colon.
+var headerName = regexp.MustCompile(`^[!-9;-~]+$`)
 
 // validDomain is a domain name: labels of letters, digits and hyphens.
 var validDomain = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)
@@ -66,7 +77,13 @@ type config struct {
 	// authservID is AUTHSERV_ID: the Authentication-Results this ADMD's MX
 	// adds, copied into the AAR.
 	authservID string
-	dnsTimeout time.Duration
+	// sealOnly is SEAL_ONLY_WITH_HEADER: only a message that has this
+	// header field is sealed; empty seals every message.
+	sealOnly string
+	// ams is AMS_HEADERS and AMS_CANONICALIZATION.
+	ams           amsPolicy
+	lookupTimeout time.Duration
+	dnsTimeout    time.Duration
 	// dnsGrace is DNS_TEMPFAIL_GRACE_SECONDS: past it a name that keeps
 	// failing is a failed signature, not one more retry.
 	dnsGrace time.Duration
@@ -143,6 +160,7 @@ func loadConfig() (config, error) {
 		sealDomain:  strings.ToLower(strings.TrimSpace(os.Getenv("SEAL_DOMAIN"))),
 		selector:    strings.ToLower(strings.TrimSpace(env("ARC_SELECTOR", defaultSelector))),
 		authservID:  strings.TrimSpace(os.Getenv("AUTHSERV_ID")),
+		sealOnly:    strings.TrimSpace(env("SEAL_ONLY_WITH_HEADER", defaultSealOnly)),
 		vault: vaultConfig{
 			addr:        os.Getenv("VAULT_ADDR"),
 			authPath:    env("VAULT_AUTH_PATH", "kubernetes"),
@@ -175,6 +193,12 @@ func loadConfig() (config, error) {
 	if c.dnsTimeout, err = seconds("DNS_TIMEOUT_SECONDS", defaultDNSTimeout); err != nil {
 		return c, err
 	}
+	if c.lookupTimeout, err = seconds("LOOKUP_TIMEOUT_SECONDS", defaultLookupTimeout); err != nil {
+		return c, err
+	}
+	if c.ams, err = newAMSPolicy(env("AMS_HEADERS", defaultAMSHeaders), env("AMS_CANONICALIZATION", defaultAMSCanon)); err != nil {
+		return c, err
+	}
 	if c.dnsGrace, err = seconds("DNS_TEMPFAIL_GRACE_SECONDS", defaultDNSGrace); err != nil {
 		return c, err
 	}
@@ -183,6 +207,9 @@ func loadConfig() (config, error) {
 	}
 	if !validSelector.MatchString(c.selector) {
 		return c, fmt.Errorf("config: ARC_SELECTOR %q: arc or arc-<label>, the selectors dkim-milter leaves out", c.selector)
+	}
+	if c.sealOnly != "" && !headerName.MatchString(c.sealOnly) {
+		return c, fmt.Errorf("config: SEAL_ONLY_WITH_HEADER %q: a header field name, or empty to seal every message", c.sealOnly)
 	}
 	if c.authservID == "" || strings.ContainsAny(c.authservID, " \t;") {
 		return c, fmt.Errorf("config: AUTHSERV_ID %q: the MX's authserv-id is required", c.authservID)
