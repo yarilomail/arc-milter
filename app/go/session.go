@@ -23,6 +23,9 @@ type session struct {
 	dns        keyResolver
 	sealDomain string
 	authservID string
+	// sealOnly is the header field a message must have to be sealed; empty
+	// seals every message.
+	sealOnly string
 	// dnsTimeout is one deadline for every key lookup of a message.
 	dnsTimeout time.Duration
 	now        func() time.Time
@@ -79,6 +82,13 @@ func (s *session) Header(name, value string, _ *milter.Modifier) (milter.Respons
 func (s *session) Headers(_ textproto.MIMEHeader, m *milter.Modifier) (milter.Response, error) {
 	s.queueID = m.Macros["i"]
 	log := slog.With("queue_id", s.queueID)
+	if s.sealOnly != "" && !s.has(s.sealOnly) {
+		// Not passed on: a message this side wrote itself has nothing for
+		// ARC to vouch for.
+		sealResults.WithLabelValues("not_forwarded").Inc()
+		log.Debug("arc: not sealed, not a forwarded message", "needs", s.sealOnly)
+		return milter.RespAccept, nil
+	}
 	s.chain = collect(s.fields)
 	switch {
 	case s.chain.lastCV() == cvFail:
@@ -130,6 +140,16 @@ func (s *session) BodyChunk(chunk []byte, _ *milter.Modifier) (milter.Response, 
 		_, _ = s.theirs.Write(chunk)
 	}
 	return milter.RespContinue, nil
+}
+
+// has says whether the message came with the header field, without case.
+func (s *session) has(name string) bool {
+	for _, f := range s.fields {
+		if strings.EqualFold(f.name, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // authResults is the value of the first Authentication-Results this ADMD

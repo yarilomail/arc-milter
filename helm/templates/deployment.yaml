@@ -68,6 +68,8 @@ spec:
               value: {{ .Values.selector | quote }}
             - name: AUTHSERV_ID
               value: {{ required "authservId is required" .Values.authservId | quote }}
+            - name: SEAL_ONLY_WITH_HEADER
+              value: {{ .Values.sealOnlyWithHeader | quote }}
             - name: DNS_TIMEOUT_SECONDS
               value: {{ .Values.dnsTimeoutSeconds | quote }}
             - name: DNS_TEMPFAIL_GRACE_SECONDS
