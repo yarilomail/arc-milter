@@ -9,7 +9,7 @@ image:
   tag: "develop"
   pullPolicy: Always
 
-# The forwarder's domain: dkim-milter-fwd's signDomain and postsrsd's SRS domain.
+# The forwarder's domain: d= of every seal and postsrsd's SRS domain.
 sealDomain: fwd.d00001.test
 
 # relay-mx's myhostname, the authserv-id rspamd stamps inbound mail with.
