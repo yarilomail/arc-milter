@@ -1,6 +1,6 @@
 module github.com/yarilomail/arc-milter
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/0kaba0hub/go-milter v0.5.1
